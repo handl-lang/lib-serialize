@@ -6,34 +6,46 @@
 ---
 --- Transitional: json impl imported by path until kits wire `json` as a
 --- module into loaded packages.
+---
+--- Serializer-field dispatch goes through `obj.entries` + `lookup` because
+--- the canonical checker cannot type dynamic record-field access on an
+--- open record; `error.raise` replaces the legacy `throw` decl form.
 from "json" import stringify
 from "json" import parse
 from "typeof" import * as typeof
+from "obj" import * as obj
 
-fmt_name := (f) ~> if typeof.is(f, typeof.str()) { f } else { f.name }
-
-export serialize := (v, fmt) ~> do {
-  if typeof.is(fmt, typeof.str()) {
-    if fmt == "json" { stringify(v) } else {
-      throw "serialize.serialize: unsupported format " + fmt
-    }
-  } else {
-    (fmt.serialize)(v)
+lookup := (entries, k) ~> while { xs: entries, found: false, val: null } {
+  [xs, found, val] ~> match xs {
+    []: { out: if found { val } else { error.raise("serialize: serializer missing field") } },
+    [e, ...t]: { state: { xs: t,
+                          found: if e[0] == k { true } else { found },
+                          val: if e[0] == k { e[1] } else { val } } }
   }
 }
 
-export deserialize := (s, fmt) ~> do {
-  if typeof.is(fmt, typeof.str()) {
-    if fmt == "json" { parse(s) } else {
-      throw "serialize.deserialize: unsupported format " + fmt
+export serialize: (Value * Value) ~> String := (v, fmt) ~> do {
+  if typeof.type_of(fmt) == "str" {
+    if stringify(fmt) == stringify("json") { stringify(v) } else {
+      error.raise("serialize.serialize: unsupported format")
     }
   } else {
-    (fmt.deserialize)(s)
+    (lookup(obj.entries(fmt), "serialize"))(v)
+  }
+}
+
+export deserialize: (String * Value) ~> Value := (s, fmt) ~> do {
+  if typeof.type_of(fmt) == "str" {
+    if stringify(fmt) == stringify("json") { parse(s) } else {
+      error.raise("serialize.deserialize: unsupported format")
+    }
+  } else {
+    (lookup(obj.entries(fmt), "deserialize"))(s)
   }
 }
 
 --- Serializer producers: records carrying the native `-c` backend's
 --- serialize/deserialize arrows. `serialize.serialize(v, toml())` calls
 --- `toml_c.serialize(v)`; likewise for `yaml()` -> `yaml_c.*`.
-export toml := () ~> ({ type: "serializer", name: "toml", serialize: (v) ~> toml_c.serialize(v), deserialize: (s) ~> toml_c.deserialize(s) })
-export yaml := () ~> ({ type: "serializer", name: "yaml", serialize: (v) ~> yaml_c.serialize(v), deserialize: (s) ~> yaml_c.deserialize(s) })
+export toml: () ~> Value := () ~> ({ type: "serializer", name: "toml", serialize: (v) ~> toml_c.serialize(v), deserialize: (s) ~> toml_c.deserialize(s) })
+export yaml: () ~> Value := () ~> ({ type: "serializer", name: "yaml", serialize: (v) ~> yaml_c.serialize(v), deserialize: (s) ~> yaml_c.deserialize(s) })

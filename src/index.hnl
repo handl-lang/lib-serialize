@@ -2,28 +2,22 @@
 ---
 --- Contract surface for the `serialize` stdlib interface: 2 functions
 --- covering serialization of `serde_json::Value` to a string (json/yaml/toml)
---- and deserialization of a string back into a `Value`. The `cap`/`op`/
---- `handle` decls below declare the capability and signature surface;
---- `plugin-lib-stdlib`'s `serialize` `ModuleSpec` loads
---- `index_flat.hnl` via `include_str!` and the `cap` lines feed the plugin
---- capability surface.
+--- and deserialization of a string back into a `Value`. The `export`
+--- signature decls below are the canonical contract form (P-015); the
+--- impl lives in `serialize.hnl` (re-exported) and `index_flat.hnl`
+--- (the vendored module source `plugin-lib-stdlib` loads via
+--- `include_str!`).
 ---
 --- The functions are pure `.hnl` — serializer/codec dispatch is a
---- field-call on the format record (`serialize.toml()`/`yaml()` below,
---- backed by the `toml_c`/`yaml_c` native modules); there is no
---- `SerializerRegistry` or `ops.rs` impl (that path is gone).
+--- field-call on the format record (`toml`/`yaml` below, backed by the
+--- `toml_c`/`yaml_c` native modules); there is no `SerializerRegistry`
+--- or `ops.rs` impl (that path is gone).
 ---
---- ## Capability declarations (ADR-0077 Phase 4)
+--- ## Contract declarations (P-015 canonical export form)
 --- serialize.serialize -- serialize a value into a string using a named format.
 --- serialize.deserialize -- deserialize a string into a value using a named format.
-cap "serialize.serialize"
-cap "serialize.deserialize"
-op "serialize.serialize" : (Value * Value) ~> String
-  guarantee: True
-op "serialize.deserialize" : (String * Value) ~> Value
-  guarantee: True
-handle "serialize.serialize" with serialize
-handle "serialize.deserialize" with deserialize
+export serialize: (Value * Value) ~> String
+export deserialize: (String * Value) ~> Value
 
 --- pure-handl impls:
 from "./serialize.hnl" export serialize
